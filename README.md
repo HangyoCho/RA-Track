@@ -38,7 +38,7 @@ flowchart TB
   MAP --> DET
   DET -->|object detections + scan stamp| ASSOC
 
-  subgraph TRK ["ra_track_node — RA-Track tracker · 100 Hz predict · scan-stamp update · 30 Hz publish"]
+  subgraph TRK ["ra_track_node — RA-Track tracker · 100 Hz predict / 10 Hz update"]
     direction TB
     ASSOC["Data association<br/>Hungarian · status-counter lifecycle"]:::stage
     KF["Raceline KF in Frenet (s, d)<br/>update at the scan stamp"]:::stage
@@ -72,30 +72,29 @@ coordinates, so no CV / CTRV / CTRA split is needed.
 ### Motion model — the racing line as a prior
 - **Longitudinal:** `s̈ = ṡ² · v′(s) / v(s)` + white acceleration noise, where
   `v(s)` is the line's speed profile. This is the acceleration of a car that keeps
-  a *constant ratio* to the profile: an opponent at 60 % of the profile speed brakes
-  and accelerates where the profile does, scaled to its own pace — the ratio itself
-  never has to be estimated. Clamped to `|a| ≤ a_max`, `ṡ ≥ 0`.
+  a *constant ratio* to the profile: a slower opponent brakes and accelerates where
+  the profile does, scaled to its own pace — the ratio itself never has to be
+  estimated. Clamped to `|a| ≤ a_max`, `ṡ ≥ 0`.
 - **Lateral:** `d̈ = −ω² d − 2ω ḋ` + white acceleration noise — a critically
   damped return to the line. The noise term lets the track follow genuine off-line
   moves (overtaking, defending) while the line stays the default.
 
-The model is integrated in 10 ms sub-steps. Because the line lives in the
-dynamics, it is never fused as repeated pseudo-measurements, so it is not counted
-as evidence.
+Because the line lives in the dynamics, it is never fused as repeated
+pseudo-measurements, so it is not counted as evidence.
 
 ### Measurement update
 - `z = (s, d)` with **anisotropic** noise `R = diag(σ_s², σ_d²)`: a LiDAR cluster's
   centroid slides along the car body as the viewpoint changes, so the along-track
   noise is larger than the cross-track noise.
-- **Robust update:** when the innovation's NIS exceeds the χ²(2) 99 % gate, `R` is
-  inflated by `NIS / gate` (Huber-type), so a bad cluster is down-weighted instead
-  of being trusted at face value.
+- **Robust update:** when the innovation's NIS exceeds a χ² gate, `R` is inflated
+  by `NIS / gate` (Huber-type), so a bad cluster is down-weighted instead of being
+  trusted at face value.
 - Joseph-form covariance update.
 
 ### Timing
 Each detection is fused at its **scan stamp** (predict to the stamp → update →
-predict to now). The filter is propagated by an independent 100 Hz predict loop,
-and every published state (30 Hz) is predicted to the **publish stamp**.
+predict to now). The filter is propagated by an independent predict loop, and
+every published state is predicted to the **publish stamp**.
 TF lookups inside the timers are non-blocking, so an unreachable frame cannot stall
 the predict / publish loop.
 
@@ -165,23 +164,18 @@ Live plots auto-start from `detection_bag.launch`: `relative_velocity_plot.py`
 (ego vs opponent vs relative speed) and `tracking_traj_plot.py` (top-down tracked
 trajectory over the racing line). Full tunable list: **[`docs/PARAMETERS.md`](docs/PARAMETERS.md)**.
 
-Key tunables (`config/ra_track_node_params.yaml`):
-
-| Parameter | Meaning |
-|---|---|
-| `kf_r_sigma_s` / `kf_r_sigma_d` | along- / cross-track detection noise [m] |
-| `kf_q_lon` / `kf_q_lat` | longitudinal / lateral acceleration noise PSD |
-| `kf_omega` | lateral return frequency toward the line [rad/s] |
-| `kf_gate_chi2` | NIS gate of the robust update (0 = off) |
-| `confirm_sigma_sdot` / `confirm_max_updates` | speed-resolved confirmation |
-| `single_target_mode` | publish only the best opponent (id 0) |
+Key tunables: `kf_r_sigma_s` / `kf_r_sigma_d` (along- / cross-track detection
+noise), `kf_q_lon` / `kf_q_lat` / `kf_omega` (raceline motion prior),
+`kf_gate_chi2` (robust update), `confirm_sigma_sdot` (speed-resolved
+confirmation), `single_target_mode` (publish only the best opponent, id 0).
 
 ---
 
 ## Demo
 
 <p align="center">
-  <img src="docs/ra_track_demo.gif" width="90%" alt="RA-Track — top-down follow view and lateral offset"/>
+  <img src="docs/ra_track_view.gif" width="49%" alt="Detection + tracking over the track"/>
+  <img src="docs/ra_track_demo.gif" width="49%" alt="Tracked trajectory over the track walls"/>
 </p>
 
 ---
