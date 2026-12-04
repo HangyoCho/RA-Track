@@ -26,37 +26,9 @@ at their **scan timestamps**, which compensates the detection-pipeline latency.
 
 ## Pipeline
 
-```mermaid
-%%{init: {"theme":"base","themeVariables":{"fontFamily":"Helvetica, Arial, sans-serif","fontSize":"13px","lineColor":"#94a3b8","clusterBkg":"#f8fafc","clusterBorder":"#cbd5e1"}}}%%
-flowchart TB
-  LIDAR(["LiDAR scan"]):::sensor
-  PCD[("3D prior map<br/>ground + wall")]:::data
-  RL[("Racing line<br/>global waypoints")]:::data
-
-  PCD --> MAP["map_node<br/>2.5D ground / wall grid"]:::node
-  LIDAR --> DET["detection_node<br/>height filter · clustering"]:::node
-  MAP --> DET
-  DET -->|object detections + scan stamp| ASSOC
-
-  subgraph TRK ["ra_track_node — RA-Track tracker · 100 Hz predict / 10 Hz update"]
-    direction TB
-    ASSOC["Data association<br/>Hungarian · status-counter lifecycle"]:::stage
-    KF["Raceline KF in Frenet (s, d)<br/>update at the scan stamp"]:::stage
-    NOW["Predict to publish time"]:::stage
-    PRED["Trajectory prediction<br/>along the racing line"]:::stage
-    ASSOC --> KF --> NOW --> PRED
-  end
-
-  RL -. Frenet frame + speed profile .-> KF
-  RL -. line geometry .-> PRED
-  PRED --> OUT(["Opponent obstacle + predicted trajectory<br/>/tracking/obstacles · /tracking/prediction"]):::out
-
-  classDef sensor fill:#e2e8f0,stroke:#475569,color:#0f172a;
-  classDef data fill:#f1f5f9,stroke:#94a3b8,color:#334155;
-  classDef node fill:#ffffff,stroke:#64748b,color:#0f172a;
-  classDef stage fill:#ffffff,stroke:#cbd5e1,color:#0f172a;
-  classDef out fill:#e2e8f0,stroke:#334155,stroke-width:1.5px,color:#0f172a;
-```
+<p align="center">
+  <img src="docs/pipeline.png" width="62%" alt="RA-Track pipeline"/>
+</p>
 
 ---
 
@@ -174,8 +146,8 @@ confirmation), `single_target_mode` (publish only the best opponent, id 0).
 ## Demo
 
 <p align="center">
-  <img src="docs/ra_track_view.gif" width="49%" alt="Detection + tracking over the track"/>
-  <img src="docs/ra_track_demo.gif" width="49%" alt="Tracked trajectory over the track walls"/>
+  <img src="docs/ra_track_follow.gif" width="49%" alt="Follow view — detections, RA-Track estimate and prediction"/>
+  <img src="docs/ra_track_full.gif" width="49%" alt="Full track — tracked opponent over the track"/>
 </p>
 
 ---
