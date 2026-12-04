@@ -1,0 +1,107 @@
+<launch>
+	<!-- Bag-replay test launch.
+	     Plays the supplied bag with a topics whitelist so the bag's own
+	     detection outputs and map outputs don't override our pipeline.
+	     Map paths point to ra_track/pcd/<map>/.
+	     Cloud topic defaults to /merged/points.
+	     Loads our YAML params; clustering enhancements default OFF (toggle
+	     on in YAML or pass param overrides). -->
+
+	<arg name="bag" default="/media/chg/Samsung_T5/0_roboracer/test_overtaking_1.bag" />
+	<arg name="map" default="kd_0420_v1" />
+	<arg name="cloud_topic" default="/solid_ros/aligned_points_corrected" />
+	<arg name="rate" default="1.0" />
+	<arg name="run_rviz" default="true" />
+
+	<param name="/use_sim_time" value="true" />
+
+	<!-- /global_waypoints from the bag has an old md5 (no z_m, no mu_rad).
+	     We exclude it from the whitelist and republish from the JSON file
+	     in the map dir via raceline_publisher.py — uses the local Wpnt.msg
+	     so md5 matches the tracker's expectation. -->
+	<node pkg="rosbag" type="play" name="rosbag_play" output="screen"
+	      args="-l --clock --rate=$(arg rate) $(arg bag) --topics $(arg cloud_topic) /tf /tf_static /solid_ros/base_odom /solid_ros/imu_pose" />
+
+	<node pkg="ra_track" type="raceline_publisher.py" name="raceline_publisher" output="screen">
+		<param name="raceline_json" value="$(find ra_track)/pcd/$(arg map)/global_waypoints.json" />
+		<param name="raceline_key"  value="global_traj_wpnts_iqp" />
+		<param name="topic"         value="/global_waypoints" />
+		<param name="frame_id"      value="map" />
+	</node>
+
+	<!-- Track-bound CSV visualisation (left/right/center polylines) +
+	     optional dense wall cloud derived from CSV (precise track bounds vs
+	     the noisy LiDAR-captured wall.pcd). -->
+	<node pkg="ra_track" type="bounds_publisher.py" name="bounds_publisher" output="screen">
+		<param name="bounds_csv"        value="$(find ra_track)/pcd/$(arg map)/$(arg map)_bounds_3d.csv" />
+		<param name="frame_id"          value="map" />
+		<param name="publish_wall_cloud" value="false" />
+		<param name="wall_height_min"   value="0.0" />
+		<param name="wall_height_max"   value="0.30" />
+		<param name="wall_height_step"  value="0.05" />
+	</node>
+
+	<!-- Pipeline nodes at the GLOBAL namespace (no /detection_module prefix):
+	     topics live at /detection/* and /tracking/*. RViz config below is
+	     stripped to match. -->
+	<node pkg="ra_track" type="map_node" name="map" output="screen">
+		<rosparam command="load" file="$(find ra_track)/config/map_node_params.yaml" />
+		<rosparam command="load" file="$(find ra_track)/config/detection_node_params.yaml" />
+		<param name="prior_map_path" value="$(find ra_track)/pcd/$(arg map)/ground.pcd" />
+		<param name="wall_pcd_path"  value="$(find ra_track)/pcd/$(arg map)/wall.pcd" />
+	</node>
+
+	<node pkg="ra_track" type="detection_node" name="detection" output="screen">
+		<!-- OMP_NUM_THREADS=1: the height-filter parallel region is tiny (full
+		     cbScan ~1ms), but with 8 threads the 7 libgomp workers BUSY-WAIT
+		     between scans and ate ~50% CPU (OMP_WAITPOLICY=passive did NOT stop
+		     the libgomp barrier spin). Single-threaded the scan is ~1.5ms (≫
+		     10Hz budget) and detection CPU drops ~50% → ~3%. Bump only if a much
+		     larger cloud ever pushes one scan past the budget. -->
+		<env name="OMP_NUM_THREADS" value="1" />
+		<remap from="cloud_in" to="$(arg cloud_topic)" />
+		<rosparam command="load" file="$(find ra_track)/config/detection_node_params.yaml" />
+		<!-- Sensor frame for range-image projection / trail filter -->
+		<param name="lidar_frame" value="imu_rot" />
+		<param name="pose_topic"       value="/solid_ros/imu_pose" />
+		<param name="pose_child_frame" value="imu" />
+		<!-- Bag publishes /solid_ros/base_odom carrying base_link → map.
+		     Subscribing here bridges it into detection_node's tfBuffer
+		     so adaptive_tolerance / closest_point / etc. stop timing out. -->
+		<param name="odom_topic"       value="/solid_ros/base_odom" />
+	</node>
+
+	<node pkg="ra_track" type="ra_track_node" name="tracking" output="screen">
+		<rosparam command="load" file="$(find ra_track)/config/ra_track_node_params.yaml" />
+		<!-- Override the hardcoded /car_state/odom; this bag publishes
+		     /solid_ros/base_odom. Tracking needs ego pose to fire the
+		     close-range phantom-kill and any other ego-relative logic. -->
+		<param name="odom_topic" value="/solid_ros/base_odom" />
+		<!-- Force SINGLE-target tracking: publish only the one best opponent
+		     (id pinned to 0). Overrides the saved yaml so a bag run is always
+		     single-target without a post-launch dynparam set. -->
+		<param name="single_target_mode" value="true" />
+	</node>
+
+	<node if="$(arg run_rviz)" pkg="rviz" type="rviz" name="rviz"
+	      args="-d $(find ra_track)/rviz/map_conversion.rviz" />
+
+	<!-- Live ego-vs-opponent relative-velocity plot (matplotlib). -->
+	<arg name="plot_rel_vel" default="true" />
+	<node if="$(arg plot_rel_vel)" pkg="ra_track" type="relative_velocity_plot.py"
+	      name="relative_velocity_plot" output="screen">
+		<param name="obstacles_topic" value="/tracking/obstacles" />
+		<param name="ego_topic"       value="/solid_ros/base_odom" />
+		<param name="window_sec"      value="30.0" />
+	</node>
+
+	<!-- Live top-down tracked-trajectory-over-raceline plot (matplotlib). -->
+	<arg name="plot_traj" default="true" />
+	<node if="$(arg plot_traj)" pkg="ra_track" type="tracking_traj_plot.py"
+	      name="tracking_traj_plot" output="screen">
+		<param name="obstacles_topic" value="/tracking/obstacles" />
+		<param name="ego_topic"       value="/solid_ros/base_odom" />
+		<param name="raceline_topic"  value="/global_waypoints/markers" />
+		<param name="window_sec"      value="20.0" />
+	</node>
+</launch>

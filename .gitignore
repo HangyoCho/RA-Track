@@ -1,0 +1,25 @@
+# PCD files
+*.pcd
+
+# Bag files
+*.bag
+bag/
+
+# Saved maps (generated output)
+saved_maps/
+
+# Build artifacts
+build/
+devel/
+install/
+.catkin_workspace
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*~
+
+# Compiled
+*.pyc
+__pycache__/

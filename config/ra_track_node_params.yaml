@@ -1,0 +1,49 @@
+# RA-Track tracker (/tracking) — defaults.
+# Every key here is also listed in docs/PARAMETERS.md. Keys marked [dyn] can be
+# changed live from rqt_reconfigure (save_to_yaml writes them back here).
+
+# --- Frames / timing --------------------------------------------------------
+odom_topic: /car_state/odom
+map_frame: map
+base_frame: base_link
+tf_timeout: 0.0                  # [s] TF wait inside timers (0 = non-blocking)
+
+# --- RacelineKF (src/raceline_kf.hpp) ---------------------------------------
+kf_r_sigma_s: 0.20               # [dyn] [m] detection std along the line
+kf_r_sigma_d: 0.05               # [dyn] [m] detection std across the line
+kf_omega: 1.2                    # [dyn] [rad/s] lateral spring toward the line
+kf_q_lat: 0.15                   # [dyn] [m^2/s^3] lateral accel PSD
+kf_q_lon: 0.3                    # [dyn] [m^2/s^3] longitudinal accel PSD
+kf_a_max: 8.0                    # [m/s^2] clamp on the speed-profile accel
+kf_init_sigma_sdot: 3.0          # [m/s] speed std at track birth
+kf_gate_chi2: 9.21               # [dyn] robust-update NIS gate (0 = off)
+confirm_sigma_sdot: 0.7          # [dyn] [m/s] confirm once speed std < this
+confirm_max_updates: 10          # [dyn] ... or after this many updates
+
+# --- Association / lifecycle ------------------------------------------------
+gate_distance: 2.205             # [dyn] [m]
+min_confirm_count: 3             # [dyn]
+status_counter_max: 10           # [dyn]
+assoc_lateral_gate: 0.75         # [dyn] fraction of the wall distance (0 = off)
+assoc_lateral_jump_gate: 0.0     # [dyn] [m] (0 = off)
+single_target_mode: false        # [dyn] (detection_bag.launch sets true)
+
+# --- Track kill -------------------------------------------------------------
+visible_timeout_use_distance: true   # [dyn]
+visible_timeout_distance: 5.0        # [dyn] [m]
+visible_timeout_min: 0.5             # [dyn] [s]
+visible_timeout_max: 2.0             # [dyn] [s]
+visible_no_match_timeout_sec: 1.5    # [dyn] [s] fixed fallback
+occupancy_kill_enable: true          # [dyn]
+occupancy_pose_margin_m: 0.2         # [dyn] [m]
+phantom_kill_distance: 2.5           # [dyn] [m] fixed fallback
+phantom_kill_dist_min: 1.0           # [dyn] [m]
+phantom_kill_dist_max: 2.5           # [dyn] [m]
+phantom_kill_dist_ref_speed: 4.0     # [dyn] [m/s]
+
+# --- Prediction -------------------------------------------------------------
+maneuver_lat_vel_thresh: 0.4         # [dyn] [m/s]
+prediction_accel_max: 4.0            # [dyn] [m/s^2]
+prediction_overtake_mode: false      # [dyn]
+overtake_engage_distance: 5.0        # [dyn] [m]
+overtake_lateral_threshold: 0.3      # [dyn] [m]

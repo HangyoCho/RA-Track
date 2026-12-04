@@ -1,0 +1,81 @@
+<launch>
+	<!-- Runtime args (the only knobs you'd flip from the CLI) -->
+	<arg name="bag" default="" />
+	<arg name="play_bag" default="false" />
+	<arg name="rate" default="1" />
+	<arg name="use_tf" default="false" />
+	<arg name="cloud_topic" default="/solid_ros/raw_aligned_points_corrected" />
+	<arg name="map" default="map" />
+	<arg name="rviz" default="true" />
+	<!--
+	  All tuning knobs live in:
+	    config/map_node_params.yaml
+	    config/detection_node_params.yaml
+	    config/ra_track_node_params.yaml
+	  Edit those YAMLs to change behavior. Single source of truth.
+	-->
+
+	<!-- Play bag with clock (only if play_bag:=true). The topics whitelist
+	     always includes /tf /tf_static; without them detection_node TF
+	     lookups time out for 4 x 50 ms = 200 ms per scan and the pipeline
+	     runs at 5 Hz instead of the LiDAR 10 Hz. -->
+	<arg name="bag_topics" default="$(arg cloud_topic) /solid_ros/imu_pose /tf /tf_static" />
+	<group if="$(arg play_bag)">
+		<param name="/use_sim_time" value="true" />
+		<node pkg="rosbag" type="play" name="rosbag_play" output="screen"
+		      args="--clock -q -l -r $(arg rate) $(arg bag) --topics $(arg bag_topics)" />
+	</group>
+
+	<!-- Pipeline nodes at the GLOBAL namespace (no /detection_module prefix):
+	     topics live at /detection/* and /tracking/*. The RViz config matches.
+	     (Was wrapped in <group ns="detection_module"> — removed so the layout
+	     matches detection_bag.launch and the rest of the stack.) -->
+		<!-- 2.5D map node (static, latched) — params from config/map_node_params.yaml.
+		     Also loads detection_node_params.yaml so min_obj_height / max_obj_height
+		     stay aligned with the detection node (single source of truth). -->
+		<node pkg="ra_track" type="map_node" name="map" output="screen">
+			<rosparam command="load" file="$(find ra_track)/config/map_node_params.yaml" />
+			<rosparam command="load" file="$(find ra_track)/config/detection_node_params.yaml" />
+			<!-- Path params need $(find ...) substitution, can't live in YAML. -->
+			<!-- Map clouds live in the stack_master package (committed, shared
+			     across the stack): stack_master/maps/<map>/{ground,wall}.pcd. -->
+			<param name="prior_map_path" value="$(find stack_master)/maps/$(arg map)/ground.pcd" />
+			<param name="wall_pcd_path"  value="$(find stack_master)/maps/$(arg map)/wall.pcd" />
+		</node>
+
+		<!-- Detection node — params from config/detection_node_params.yaml -->
+		<node pkg="ra_track" type="detection_node" name="detection" output="screen">
+			<!-- OMP_NUM_THREADS=1: the height-filter parallel region is tiny (full
+			     cbScan ~1ms), but with 8 threads the 7 libgomp workers BUSY-WAIT
+			     between scans and ate ~50% CPU (OMP_WAITPOLICY=passive did NOT
+			     stop the libgomp barrier spin). Single-threaded the scan is
+			     ~1.5ms (≫ 10Hz budget) and detection CPU drops ~50% → ~3%. Bump
+			     only if a much larger cloud ever pushes one scan past budget. -->
+			<env name="OMP_NUM_THREADS" value="1" />
+			<remap from="cloud_in" to="$(arg cloud_topic)" if="$(eval cloud_topic != '')" />
+			<remap from="cloud_in" to="/livox/lidar" if="$(eval cloud_topic == '' and use_tf)" />
+			<remap from="cloud_in" to="/solid_ros/aligned_points_corrected" if="$(eval cloud_topic == '' and not use_tf)" />
+			<rosparam command="load" file="$(find ra_track)/config/detection_node_params.yaml" />
+			<!-- Range-image spherical projection must be centred at the
+			     sensor origin. The cloud arrives stamped "map" because
+			     solid_ros already aligned it, but the actual sensor frame
+			     is imu. lidar_frame tells the node which frame to
+			     inverse-transform into before projecting. -->
+			<!-- imu frame is mounted with roll+yaw=180° from standard FLU.
+			     /tf_static carries imu→imu_rot (y-180° static, which
+			     undoes the mounting), so imu_rot IS standard FLU and
+			     that's what the spherical projection wants. -->
+			<param name="lidar_frame" value="imu_rot" />
+			<param name="pose_topic"       value="/solid_ros/imu_pose" />
+			<param name="pose_child_frame" value="imu" />
+		</node>
+
+		<!-- RA-Track tracking node — params from config/ra_track_node_params.yaml -->
+		<node pkg="ra_track" type="ra_track_node" name="tracking" output="screen">
+			<rosparam command="load" file="$(find ra_track)/config/ra_track_node_params.yaml" />
+		</node>
+
+	<!-- RViz (off by default — launch with rviz:=true to bring it up) -->
+	<node if="$(arg rviz)" pkg="rviz" type="rviz" name="rviz"
+	      args="-d $(find ra_track)/rviz/map_conversion.rviz" />
+</launch>

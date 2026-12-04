@@ -1,0 +1,18 @@
+# Auto-dumped from rqt_reconfigure (save_to_yaml).
+use_ground_normal: true
+outlier_filter: true
+ground_flood_inside_only: false
+wall_proximity_prune: false
+save_to_yaml: false
+ground_padding: 1
+wall_padding: 3
+wall_gap_close_dist: 5
+fill_iterations: 30
+sor_mean_k: 1
+min_obj_height: 0.1
+max_obj_height: 0.3
+wall_extra_padding: 0
+floor_layer_gap: 0.1
+sor_stddev: 4.508
+wall_proximity_dist: 1.5
+wall_proximity_height_tol: 0.2
