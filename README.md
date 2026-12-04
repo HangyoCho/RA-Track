@@ -154,8 +154,7 @@ confirmation), `single_target_mode` (publish only the best opponent, id 0).
 
 ## Acknowledgements
 
-Built for **Team Unicorn Racing** (HMCL, UNIST). RA-Track supersedes our earlier
-RA-IMM tracker.
+Built for **Team Unicorn Racing** (HMCL, UNIST).
 
 The tracking design builds on prior autonomous-racing perception work, to which
 we are grateful:
